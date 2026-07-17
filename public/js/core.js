@@ -7,10 +7,11 @@ export async function api(path, opts = {}) {
     method: opts.method || (opts.body ? 'POST' : 'GET'),
     body: opts.body instanceof FormData ? opts.body : opts.body ? JSON.stringify(opts.body) : undefined,
   });
-  if (res.status === 401) {
+  if (res.status === 401 && !path.startsWith('/auth/login')) {
     state.user = null;
     if (location.hash !== '#/login') { location.hash = '#/login'; }
-    throw new Error('未登录');
+    const d = await res.json().catch(() => ({}));
+    throw new Error(d.error || '登录已过期，请重新登录');
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `请求失败(${res.status})`);

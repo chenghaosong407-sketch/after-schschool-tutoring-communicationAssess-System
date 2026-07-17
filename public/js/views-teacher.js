@@ -487,9 +487,8 @@ export async function examTakePage({ id }) {
     }
   }));
 
-  // 计时器
-  const started = new Date(data.startedAt.replace(' ', 'T')).getTime();
-  const deadline = started + data.exam.minutes * 60000;
+  // 计时器（剩余时间以服务器计算为准，避免时区偏差）
+  const deadline = Date.now() + (data.remainingSeconds ?? data.exam.minutes * 60) * 1000;
   const tick = () => {
     const left = Math.max(0, deadline - Date.now());
     const m = Math.floor(left / 60000), s = Math.floor(left % 60000 / 1000);
@@ -537,7 +536,7 @@ export async function examResultPage({ id }) {
         const cls = x.needsReview && d.status === 'submitted' ? 'pend' : (x.correct === false ? 'no' : 'ok');
         return `<div class="result-q ${cls}">
           <div class="stem small"><b>${i + 1}.</b> ${esc(x.stem)}</div>
-          <div class="ans-line">我的答案：<b>${esc(String(x.answer || '（未作答）')).slice(0, 400)}</b></div>
+          <div class="ans-line">我的答案：<b>${esc(String(x.answer || '（未作答）').slice(0, 400))}</b></div>
           ${x.correctAnswer !== undefined ? `<div class="ans-line">正确答案：<b style="color:var(--ok)">${esc(x.correctAnswer)}</b> · 得分 ${x.got}/${x.points}</div>` : `
             <div class="ans-line">得分：<b>${x.got}</b>/${x.points} ${x.needsReview && d.status === 'submitted' ? '<span class="tag amber">待复核</span>' : ''}</div>
             ${x.hits?.length ? `<div class="ans-line small" style="color:var(--ok)">✓ 命中要点：${x.hits.map(esc).join('、')}</div>` : ''}

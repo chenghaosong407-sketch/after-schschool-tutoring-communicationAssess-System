@@ -86,7 +86,10 @@ r.get('/resources', (req, res) => {
 r.post('/resources/upload', upload.single('file'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: '请选择文件' });
-    const original = Buffer.from(req.file.originalname, 'latin1').toString('utf8');
+    // 文件名编码兜底：仅当原始名看似被 latin1 误解码（不含中文且转换后出现中文）时才转换，避免双重解码乱码
+    let original = req.file.originalname;
+    const decoded = Buffer.from(original, 'latin1').toString('utf8');
+    if (!/[一-鿿]/.test(original) && /[一-鿿]/.test(decoded) && !decoded.includes('�')) original = decoded;
     const ext = path.extname(original).toLowerCase();
     if (!['.docx', '.xlsx', '.xls', '.md', '.txt', '.csv'].includes(ext)) {
       fs.unlinkSync(req.file.path);

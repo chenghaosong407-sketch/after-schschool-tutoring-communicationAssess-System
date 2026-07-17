@@ -45,8 +45,11 @@ r.get('/attempts/:id', (req, res) => {
   const questions = qids.map(id => qMap[id]).filter(Boolean);
 
   if (at.status === 'ongoing') {
+    // 剩余时间由服务器计算，避免客户端与服务器时区不一致导致计时错乱
+    const elapsed = Math.max(0, (Date.now() - new Date(at.started_at.replace(' ', 'T')).getTime()) / 1000);
+    const remainingSeconds = Math.max(0, Math.round(exam.minutes * 60 - elapsed));
     return res.json({
-      attemptId: at.id, status: at.status, startedAt: at.started_at,
+      attemptId: at.id, status: at.status, startedAt: at.started_at, remainingSeconds,
       exam: { id: exam.id, title: exam.title, minutes: exam.minutes, passScore: exam.pass_score, description: exam.description },
       questions: questions.map(q => ({
         id: q.id, qtype: q.qtype, category: q.category, stem: q.stem,
@@ -81,6 +84,14 @@ r.post('/attempts/:id/submit', (req, res) => {
   const at = db.prepare('SELECT * FROM exam_attempts WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
   if (!at) return res.status(404).json({ error: '记录不存在' });
   if (at.status !== 'ongoing') return res.status(400).json({ error: '已交卷，不能重复提交' });
+  // 服务器端时限兜底：超时 5 分钟以上拒绝提交（留出交卷网络延迟的宽限）
+  {
+    const examRow = db.prepare('SELECT minutes FROM exams WHERE id = ?').get(at.exam_id);
+    const elapsed = (Date.now() - new Date(at.started_at.replace(' ', 'T')).getTime()) / 1000;
+    if (elapsed > examRow.minutes * 60 + 300) {
+      return res.status(400).json({ error: '已超过考试时限，本次作答无效，请联系培训师重新安排' });
+    }
+  }
   const answers = req.body?.answers || {};
   const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(at.exam_id);
   const qids = JSON.parse(exam.question_ids);
