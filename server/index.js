@@ -19,13 +19,16 @@ const app = express();
 app.use(express.json({ limit: '10mb' }));
 app.use(cookieParser());
 
-// 首次启动自动初始化种子数据
+// 首次启动自动初始化种子数据；每次启动同步新增语料
 const userCount = db.prepare('SELECT COUNT(*) n FROM users').get().n;
 if (userCount === 0) {
   console.log('[init] 数据库为空，正在导入初始内容（课程/话术/场景/题库/资料）……');
   const { runSeed } = await import('./seed/seed.js');
   await runSeed();
   console.log('[init] 初始化完成');
+} else {
+  const { syncCorpus } = await import('./seed/seed.js');
+  syncCorpus();
 }
 
 app.use('/api/auth', authRoutes);

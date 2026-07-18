@@ -12,6 +12,28 @@ import { questions } from './questions.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+// 语料同步：corpus 目录中尚未入库的文件自动入库（每次启动执行，新增语料无需重置数据）
+export function syncCorpus() {
+  const corpusDir = path.join(__dirname, 'corpus');
+  if (!fs.existsSync(corpusDir)) return 0;
+  const catMap = {
+    '00': '培训手册', '01': '培训手册', '02': '深度解析', '03': '深度解析',
+    '04': '续班攻略', '05': '政策与家庭教育', '06': '综合手册', '07': '交流问答', '08': '实战实录',
+    '09': '专业知识库', '10': '专业知识库', '11': '专业知识库', '12': '专业知识库', '13': '专业知识库',
+  };
+  let added = 0;
+  for (const f of fs.readdirSync(corpusDir).sort()) {
+    if (!f.endsWith('.md')) continue;
+    if (db.prepare('SELECT 1 FROM resources WHERE filename = ?').get(f)) continue;
+    const content = fs.readFileSync(path.join(corpusDir, f), 'utf-8');
+    const title = f.replace(/^\d+-/, '').replace(/\.md$/, '');
+    saveResource({ title, category: catMap[f.slice(0, 2)] || '内部资料', filename: f, content, createdBy: 1 });
+    added++;
+  }
+  if (added) console.log(`[corpus] 新增语料 ${added} 份已入库`);
+  return added;
+}
+
 export async function runSeed() {
   // 校区与账号
   db.prepare('INSERT INTO campuses (name) VALUES (?)').run('总校区');
@@ -82,21 +104,8 @@ export async function runSeed() {
     80, 90
   );
 
-  // 初始资料库（用户投喂的内部资料语料）
-  const corpusDir = path.join(__dirname, 'corpus');
-  if (fs.existsSync(corpusDir)) {
-    const catMap = {
-      '00': '培训手册', '01': '培训手册', '02': '深度解析', '03': '深度解析',
-      '04': '续班攻略', '05': '政策与家庭教育', '06': '综合手册', '07': '交流问答', '08': '实战实录',
-    };
-    for (const f of fs.readdirSync(corpusDir).sort()) {
-      if (!f.endsWith('.md')) continue;
-      const content = fs.readFileSync(path.join(corpusDir, f), 'utf-8');
-      const title = f.replace(/^\d+-/, '').replace(/\.md$/, '');
-      const prefix = f.slice(0, 2);
-      saveResource({ title, category: catMap[prefix] || '内部资料', filename: f, content, createdBy: 1 });
-    }
-  }
+  // 初始资料库（内部资料 + 专业知识库语料）
+  syncCorpus();
 
   const counts = {
     课程: db.prepare('SELECT COUNT(*) n FROM lessons').get().n,
