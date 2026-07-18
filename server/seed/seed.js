@@ -9,6 +9,7 @@ import { courses } from './courses.js';
 import { scripts } from './scripts.js';
 import { scenarios } from './scenarios.js';
 import { questions } from './questions.js';
+import { coursesV2, scriptsV2, scenariosV2, questionsV2, examsV2 } from './content-v2.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -31,6 +32,65 @@ export function syncCorpus() {
     added++;
   }
   if (added) console.log(`[corpus] 新增语料 ${added} 份已入库`);
+  return added;
+}
+
+// 内容包同步：课程/话术/场景/题库/考卷 幂等导入（按标题或题干判重，每次启动执行）
+export function syncContentV2() {
+  let added = { lessons: 0, scripts: 0, scenarios: 0, questions: 0, exams: 0 };
+
+  for (const c of coursesV2) {
+    let course = db.prepare('SELECT id FROM courses WHERE title = ?').get(c.title);
+    if (!course) {
+      const maxSort = db.prepare('SELECT COALESCE(MAX(sort),0) m FROM courses').get().m;
+      const info = db.prepare('INSERT INTO courses (title, subtitle, stage, sort) VALUES (?,?,?,?)')
+        .run(c.title, c.subtitle, c.stage, maxSort + 1);
+      course = { id: Number(info.lastInsertRowid) };
+    }
+    c.lessons.forEach((l, li) => {
+      if (db.prepare('SELECT 1 FROM lessons WHERE course_id = ? AND title = ?').get(course.id, l.title)) return;
+      db.prepare('INSERT INTO lessons (course_id, title, content, sort, minutes) VALUES (?,?,?,?,?)')
+        .run(course.id, l.title, l.content, li, l.minutes || 10);
+      added.lessons++;
+    });
+  }
+
+  for (const s of scriptsV2) {
+    if (db.prepare('SELECT 1 FROM scripts WHERE title = ?').get(s.title)) continue;
+    db.prepare('INSERT INTO scripts (category, title, question, answer, tags, source) VALUES (?,?,?,?,?,?)')
+      .run(s.category, s.title, s.question || '', s.answer, s.tags || '', s.source || '');
+    added.scripts++;
+  }
+
+  for (const sc of scenariosV2) {
+    if (db.prepare('SELECT 1 FROM scenarios WHERE title = ?').get(sc.title)) continue;
+    db.prepare('INSERT INTO scenarios (title, category, persona, background, goal, difficulty, turns) VALUES (?,?,?,?,?,?,?)')
+      .run(sc.title, sc.category, sc.persona, sc.background, sc.goal, sc.difficulty, JSON.stringify(sc.turns));
+    added.scenarios++;
+  }
+
+  for (const q of questionsV2) {
+    if (db.prepare('SELECT 1 FROM questions WHERE stem = ?').get(q.stem)) continue;
+    db.prepare(`INSERT INTO questions (qtype, category, stem, options, answer, analysis, rubric, points, difficulty)
+      VALUES (?,?,?,?,?,?,?,?,?)`)
+      .run(q.qtype, q.category, q.stem, JSON.stringify(q.options || []), q.answer || '',
+           q.analysis || '', q.rubric ? JSON.stringify(q.rubric) : '', q.points, q.difficulty || 1);
+    added.questions++;
+  }
+
+  for (const e of examsV2) {
+    if (db.prepare('SELECT 1 FROM exams WHERE title = ?').get(e.title)) continue;
+    const qids = e.questionStems
+      .map(stem => db.prepare('SELECT id FROM questions WHERE stem = ?').get(stem)?.id)
+      .filter(Boolean);
+    if (!qids.length) continue;
+    db.prepare('INSERT INTO exams (title, etype, description, question_ids, pass_score, minutes, created_by) VALUES (?,?,?,?,?,?,1)')
+      .run(e.title, e.etype, e.description, JSON.stringify(qids), e.passScore, e.minutes);
+    added.exams++;
+  }
+
+  const total = Object.values(added).reduce((a, b) => a + b, 0);
+  if (total) console.log(`[content] 内容包同步: 课时+${added.lessons} 话术+${added.scripts} 场景+${added.scenarios} 题目+${added.questions} 考卷+${added.exams}`);
   return added;
 }
 
@@ -104,8 +164,9 @@ export async function runSeed() {
     80, 90
   );
 
-  // 初始资料库（内部资料 + 专业知识库语料）
+  // 初始资料库（内部资料 + 专业知识库语料）与进阶内容包
   syncCorpus();
+  syncContentV2();
 
   const counts = {
     课程: db.prepare('SELECT COUNT(*) n FROM lessons').get().n,

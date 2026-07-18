@@ -27,8 +27,9 @@ if (userCount === 0) {
   await runSeed();
   console.log('[init] 初始化完成');
 } else {
-  const { syncCorpus } = await import('./seed/seed.js');
+  const { syncCorpus, syncContentV2 } = await import('./seed/seed.js');
   syncCorpus();
+  syncContentV2();
 }
 
 app.use('/api/auth', authRoutes);
