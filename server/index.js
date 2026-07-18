@@ -56,4 +56,9 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`✅ 课后服务培训考核系统已启动: http://localhost:${PORT}`));
+// 桌面版绑定 127.0.0.1（仅本机可访问）；Web 版默认 0.0.0.0
+const HOST = process.env.HOST || (process.env.DESKTOP === '1' ? '127.0.0.1' : '0.0.0.0');
+app.listen(PORT, HOST, () => {
+  console.log(`✅ 课后服务培训考核系统已启动: http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
+  if (process.send) process.send({ type: 'ready', port: PORT }); // 通知 Electron 主进程
+});

@@ -416,3 +416,100 @@ export async function adminUsersPage() {
     });
   });
 }
+
+/* ============ 系统设置：大模型接入 ============ */
+export async function adminSettingsPage() {
+  const s = await api('/admin/settings');
+  const enabled = s.provider === 'anthropic' && s.hasKey;
+  render(`
+    <div class="page-title">系统设置</div>
+    <div class="page-sub">大模型接入 —— 填入密钥后，AI 陪练家长动态回复、智能评语、资料库智能问答自动启用</div>
+
+    <div class="card">
+      <div class="flex between wrap">
+        <h3>🤖 AI 能力状态</h3>
+        ${enabled
+          ? '<span class="tag green">已启用大模型（' + esc(s.model) + '）</span>'
+          : '<span class="tag gray">规则版运行中（未接入大模型）</span>'}
+      </div>
+      <p class="muted small mt8">规则版已可完整使用学习、陪练、考核全部功能。接入大模型后，陪练家长会由 AI 即兴扮演、评语更个性化、问答基于资料库智能归纳。调用失败会自动回退规则版，不影响使用。</p>
+    </div>
+
+    <div class="card">
+      <h3>接入配置</h3>
+      <label class="fld"><span>运行模式</span>
+        <select class="input" id="st-provider">
+          <option value="rule" ${s.provider !== 'anthropic' ? 'selected' : ''}>规则版（免费，无需密钥）</option>
+          <option value="anthropic" ${s.provider === 'anthropic' ? 'selected' : ''}>Claude 大模型（需 API 密钥）</option>
+        </select></label>
+      <div id="st-anthropic" style="${s.provider === 'anthropic' ? '' : 'display:none'}">
+        <label class="fld"><span>API 密钥（Anthropic）</span>
+          <input class="input" id="st-key" type="password" placeholder="${s.hasKey ? '已保存：' + esc(s.keyMasked) + '（留空则不修改）' : 'sk-ant-xxxx'}"></label>
+        <label class="fld"><span>模型</span>
+          <input class="input" id="st-model" value="${esc(s.model)}" list="model-list">
+          <datalist id="model-list">
+            <option value="claude-sonnet-5"><option value="claude-opus-4-8"><option value="claude-haiku-4-5-20251001">
+          </datalist></label>
+        <label class="fld"><span>API 地址（默认官方，如用代理可修改）</span>
+          <input class="input" id="st-baseurl" value="${esc(s.baseUrl)}" placeholder="https://api.anthropic.com"></label>
+        ${s.hasKey ? '<button class="btn sm danger mb8" id="st-clear">清除已保存的密钥</button>' : ''}
+      </div>
+      <div class="flex">
+        <button class="btn" id="st-save">保存设置</button>
+        <button class="btn ghost" id="st-test">测试连接</button>
+      </div>
+      <div id="st-result" class="mt14"></div>
+    </div>
+
+    <div class="card">
+      <h3>💡 密钥安全说明</h3>
+      <p class="muted small">密钥仅保存在本机数据库（data/app.db），不会上传到任何第三方；桌面版保存在系统用户数据目录。若在公用服务器部署，建议改用环境变量方式配置。</p>
+    </div>
+  `, 'admin-settings');
+
+  const provSel = document.getElementById('st-provider');
+  provSel.addEventListener('change', () => {
+    document.getElementById('st-anthropic').style.display = provSel.value === 'anthropic' ? '' : 'none';
+  });
+
+  const save = async () => {
+    const body = { provider: provSel.value };
+    if (provSel.value === 'anthropic') {
+      body.model = document.getElementById('st-model').value.trim();
+      body.baseUrl = document.getElementById('st-baseurl').value.trim();
+      const key = document.getElementById('st-key').value.trim();
+      if (key) body.apiKey = key;
+    }
+    await api('/admin/settings', { method: 'PUT', body });
+    toast('设置已保存');
+    adminSettingsPage();
+  };
+  document.getElementById('st-save').addEventListener('click', save);
+
+  document.getElementById('st-clear')?.addEventListener('click', async () => {
+    if (!confirm('确定清除已保存的 API 密钥？清除后将回退规则版。')) return;
+    await api('/admin/settings', { method: 'PUT', body: { provider: 'rule', apiKey: '__CLEAR__' } });
+    toast('已清除密钥');
+    adminSettingsPage();
+  });
+
+  // 测试连接：先静默保存当前表单（不重渲染），再调用测试接口
+  document.getElementById('st-test').addEventListener('click', async () => {
+    const box = document.getElementById('st-result');
+    const body = { provider: provSel.value };
+    if (provSel.value === 'anthropic') {
+      body.model = document.getElementById('st-model').value.trim();
+      body.baseUrl = document.getElementById('st-baseurl').value.trim();
+      const key = document.getElementById('st-key').value.trim();
+      if (key) body.apiKey = key;
+    }
+    box.innerHTML = '<span class="muted small">正在保存并测试连接…</span>';
+    try {
+      await api('/admin/settings', { method: 'PUT', body });
+      const res = await api('/admin/settings/test', { method: 'POST', body: {} });
+      box.innerHTML = res.ok
+        ? `<div class="tag green">✓ ${esc(res.message)}</div>`
+        : `<div class="tag red">✕ ${esc(res.message)}</div>`;
+    } catch (e) { box.innerHTML = `<div class="tag red">✕ ${esc(e.message)}</div>`; }
+  });
+}

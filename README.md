@@ -18,10 +18,19 @@
 
 要求：Node.js ≥ 22（使用内置 SQLite，无需安装数据库）。
 
+**Web 版（浏览器访问，可多人共用一台服务器）：**
 ```bash
-npm install     # 安装依赖（全部纯 JS，无编译环境要求）
+npm install     # 安装依赖（服务端全部纯 JS，无编译环境要求）
 npm start       # 启动，默认 http://localhost:3000
 ```
+
+**桌面版（Windows / macOS / Linux 本地应用，单机使用）：**
+```bash
+npm install         # 首次会额外下载 Electron
+npm run desktop     # 直接运行桌面窗口
+npm run desktop:build  # 打包成 .exe / .dmg 安装程序（产物在 dist-desktop/）
+```
+桌面版详细说明与打包注意事项见 **[DESKTOP.md](./DESKTOP.md)**。
 
 首次启动自动初始化全部种子数据（课程/话术/场景/题库/考卷/初始资料库）。
 
@@ -49,13 +58,18 @@ JWT_SECRET=请改成随机字符串    # 登录令牌密钥，生产环境务必
 
 ## 🤖 升级为大模型驱动（预留窗口）
 
-系统的 AI 能力已做抽象层（`server/ai.js`），配置环境变量即可无缝升级，**无需改动数据和代码**：
+系统的 AI 能力已做抽象层（`server/ai.js`），**无需改动数据和代码**即可升级。两种配置方式任选其一：
 
+**方式一（推荐，可视化）**：管理员登录 → 左侧 **设置（⚙️）** → 选择"Claude 大模型" → 填入 API 密钥 → 保存 → 测试连接。密钥保存在本机数据库，可随时开关。
+
+**方式二（环境变量，适合服务器部署）**：
 ```bash
 AI_PROVIDER=anthropic
 ANTHROPIC_API_KEY=sk-ant-xxxx
-AI_MODEL=claude-sonnet-5   # 可选
+AI_MODEL=claude-sonnet-5        # 可选
+ANTHROPIC_BASE_URL=https://api.anthropic.com  # 可选，用代理时修改
 ```
+配置优先级：数据库设置 > 环境变量 > 默认值。
 
 升级后自动生效的三个能力（调用失败自动回退规则版）：
 1. **陪练家长动态回复**——家长角色由大模型即兴扮演，对话更真实；
@@ -74,11 +88,15 @@ server/
   ingest.js         资料解析入库（docx/xlsx/md/txt/csv → 切片）
   ai.js             AI 抽象层（规则版 / Claude API 可切换）
   routes/           API 路由（auth/learn/library/practice/exams/profile/admin）
-  seed/             种子内容（课程/话术/场景/题库）+ corpus/ 初始资料语料
-public/             前端（零构建 SPA，手机/电脑响应式）
+  seed/             种子内容（课程/话术/场景/题库）+ content-v2 进阶内容包 + corpus/ 资料语料
+public/             前端（零构建 SPA，手机/电脑响应式，含管理台系统设置页）
+desktop/            桌面版 Electron 封装（main.cjs）
 data/               运行时数据库（gitignore）
 uploads/            上传临时目录（gitignore）
+dist-desktop/       桌面安装包打包产物（gitignore）
 ```
+
+桌面版打包与数据备份说明见 **[DESKTOP.md](./DESKTOP.md)**。
 
 ## 🔐 安全提示
 

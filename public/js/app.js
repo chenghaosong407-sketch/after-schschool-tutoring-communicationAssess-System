@@ -18,6 +18,7 @@ const NAV_ADMIN = [
   { hash: '#/admin/exams', key: 'admin-exams', icon: '🗂', label: '考卷' },
   { hash: '#/admin/questions', key: 'admin-q', icon: '❓', label: '题库' },
   { hash: '#/admin/users', key: 'admin-users', icon: '👥', label: '成员' },
+  { hash: '#/admin/settings', key: 'admin-settings', icon: '⚙️', label: '设置' },
 ];
 
 // 渲染页面主体（含布局壳）；activeKey 高亮导航
@@ -129,6 +130,7 @@ route('/admin/review', guardAdmin(A.adminReviewPage));
 route('/admin/review/:id', guardAdmin(A.adminReviewDetailPage));
 route('/admin/users', guardAdmin(A.adminUsersPage));
 route('/admin/user/:id', guardAdmin(A.adminUserProfilePage));
+route('/admin/settings', guardAdmin(A.adminSettingsPage));
 
 function guard(fn) {
   return async params => {

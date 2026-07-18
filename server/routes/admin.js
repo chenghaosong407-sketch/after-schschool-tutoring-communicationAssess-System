@@ -2,15 +2,42 @@ import { Router } from 'express';
 import multer from 'multer';
 import path from 'node:path';
 import fs from 'node:fs';
-import { db, jget, UPLOAD_DIR } from '../db.js';
+import { db, jget, getSetting, setSetting, UPLOAD_DIR } from '../db.js';
 import { hashPassword } from '../auth.js';
 import { extractText, saveResource, deleteResource } from '../ingest.js';
 import { buildProfile } from './profile.js';
+import { aiConfig, testConnection } from '../ai.js';
 
 const r = Router();
 const upload = multer({
   dest: UPLOAD_DIR,
   limits: { fileSize: 30 * 1024 * 1024 },
+});
+
+/* ---------- 系统设置：大模型接入 ---------- */
+r.get('/settings', (req, res) => {
+  const c = aiConfig();
+  const key = c.apiKey || '';
+  res.json({
+    provider: c.provider,
+    model: c.model,
+    baseUrl: c.baseUrl,
+    hasKey: !!key,
+    keyMasked: key ? key.slice(0, 6) + '••••••' + key.slice(-4) : '',
+  });
+});
+r.put('/settings', (req, res) => {
+  const { provider, model, baseUrl, apiKey } = req.body || {};
+  if (provider !== undefined) setSetting('ai_provider', provider === 'anthropic' ? 'anthropic' : 'rule');
+  if (model !== undefined && model) setSetting('ai_model', String(model).trim());
+  if (baseUrl !== undefined) setSetting('ai_base_url', String(baseUrl).trim() || 'https://api.anthropic.com');
+  // apiKey 仅在传入非空时更新；传入特殊值 '__CLEAR__' 时清空
+  if (apiKey === '__CLEAR__') setSetting('ai_api_key', '');
+  else if (apiKey) setSetting('ai_api_key', String(apiKey).trim());
+  res.json({ ok: true });
+});
+r.post('/settings/test', async (req, res) => {
+  res.json(await testConnection());
 });
 
 /* ---------- 总览看板 ---------- */

@@ -1,8 +1,17 @@
 {
   "name": "afterclass-service-system",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
+  "description": "教培机构课后服务沟通培训与考核系统（Web + 桌面版）",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "start": "node server/index.js",
+    "seed": "node server/seed/seed.js",
+    "desktop": "electron .",
+    "desktop:build": "electron-builder",
+    "desktop:dir": "electron-builder --dir"
+  },
   "dependencies": {
     "cookie-parser": "^1.4.7",
     "express": "^4.22.2",
@@ -11,5 +20,26 @@
     "marked": "^18.0.6",
     "multer": "^2.2.0",
     "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "electron": "^37.2.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.afterclass.training",
+    "productName": "课后服务培训考核系统",
+    "files": [
+      "server/**/*",
+      "public/**/*",
+      "desktop/**/*",
+      "node_modules/**/*",
+      "package.json"
+    ],
+    "extraMetadata": { "main": "desktop/main.cjs" },
+    "directories": { "output": "dist-desktop" },
+    "win": { "target": [ { "target": "nsis", "arch": ["x64"] } ] },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true },
+    "mac": { "target": "dmg", "category": "public.app-category.education" },
+    "linux": { "target": "AppImage", "category": "Education" }
   }
 }

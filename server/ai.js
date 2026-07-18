@@ -1,41 +1,65 @@
-// AI 能力抽象层 —— 当前为规则版（AI_PROVIDER=rule），预留大模型升级窗口。
+// AI 能力抽象层 —— 默认规则版，可在【管理台 · 系统设置】中填入大模型密钥后无缝升级。
 //
-// 升级方式：设置环境变量
-//   AI_PROVIDER=anthropic
-//   ANTHROPIC_API_KEY=sk-ant-xxxx
-// 之后以下三个能力将自动切换为大模型实现（失败时自动回退规则版）：
-//   1) parentReply  —— 陪练中家长的动态回复（更真实的对话体验）
+// 配置优先级：数据库设置（管理台可视化填写） > 环境变量 > 默认值。
+// 相关设置键：ai_provider(rule|anthropic) / ai_api_key / ai_model / ai_base_url
+// 升级后自动生效（调用失败自动回退规则版）：
+//   1) parentReply    —— 陪练中家长的动态回复（更真实的对话体验）
 //   2) enhanceFeedback —— 对话/主观题的智能评语与指导
 //   3) answerQuestion  —— 基于资料库（RAG）的智能问答
 //
 // 资料投喂已按"切片入库"设计，切片即为未来 RAG 的检索单元，无需改动数据结构。
+import { getSetting } from './db.js';
 
-const PROVIDER = process.env.AI_PROVIDER || 'rule';
-const API_KEY = process.env.ANTHROPIC_API_KEY || '';
-const MODEL = process.env.AI_MODEL || 'claude-sonnet-5';
+// 运行时读取配置（每次调用都读，改设置后立即生效，无需重启）
+export function aiConfig() {
+  return {
+    provider: getSetting('ai_provider', process.env.AI_PROVIDER || 'rule'),
+    apiKey: getSetting('ai_api_key', process.env.ANTHROPIC_API_KEY || ''),
+    model: getSetting('ai_model', process.env.AI_MODEL || 'claude-sonnet-5'),
+    baseUrl: (getSetting('ai_base_url', process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com') || '').replace(/\/+$/, ''),
+  };
+}
 
 export function aiEnabled() {
-  return PROVIDER === 'anthropic' && !!API_KEY;
+  const c = aiConfig();
+  return c.provider === 'anthropic' && !!c.apiKey;
 }
 
 async function callClaude(system, userText, maxTokens = 600) {
-  const resp = await fetch('https://api.anthropic.com/v1/messages', {
+  const c = aiConfig();
+  const resp = await fetch(`${c.baseUrl}/v1/messages`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      'x-api-key': API_KEY,
+      'x-api-key': c.apiKey,
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
-      model: MODEL,
+      model: c.model,
       max_tokens: maxTokens,
       system,
       messages: [{ role: 'user', content: userText }],
     }),
   });
-  if (!resp.ok) throw new Error(`Claude API ${resp.status}`);
+  if (!resp.ok) {
+    const detail = await resp.text().catch(() => '');
+    throw new Error(`Claude API ${resp.status} ${detail.slice(0, 200)}`);
+  }
   const data = await resp.json();
   return data.content?.[0]?.text || '';
+}
+
+// 测试连接：供管理台"测试"按钮调用，返回 {ok, message}
+export async function testConnection() {
+  const c = aiConfig();
+  if (c.provider !== 'anthropic') return { ok: false, message: '当前为规则版（未启用大模型）' };
+  if (!c.apiKey) return { ok: false, message: '未填写 API 密钥' };
+  try {
+    const txt = await callClaude('你是连接测试助手。', '请只回复两个字：正常', 20);
+    return { ok: true, message: `连接成功，模型 ${c.model} 已就绪（返回：${txt.trim().slice(0, 20)}）` };
+  } catch (e) {
+    return { ok: false, message: '连接失败：' + e.message };
+  }
 }
 
 // 陪练：让大模型扮演家长，基于剧本人设 + 对话历史生成下一句（规则版返回 null，走剧本）

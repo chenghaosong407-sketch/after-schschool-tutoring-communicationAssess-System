@@ -5,8 +5,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const DATA_DIR = path.join(__dirname, '..', 'data');
-export const UPLOAD_DIR = path.join(__dirname, '..', 'uploads');
+// 数据目录可由环境变量指定：桌面版会指向系统用户数据目录（可写），Web 版默认项目内 data/
+export const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
+export const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
@@ -14,6 +15,10 @@ export const db = new DatabaseSync(path.join(DATA_DIR, 'app.db'));
 db.exec('PRAGMA journal_mode = WAL;');
 
 db.exec(`
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT
+);
 CREATE TABLE IF NOT EXISTS campuses (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL
@@ -140,4 +145,14 @@ CREATE TABLE IF NOT EXISTS exam_attempts (
 
 export function jget(row, field, fallback) {
   try { return JSON.parse(row[field]); } catch { return fallback; }
+}
+
+// 系统设置读写（键值对，用于存储 AI 供应商/密钥/模型等运行时配置）
+export function getSetting(key, fallback = '') {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+  return row ? row.value : fallback;
+}
+export function setSetting(key, value) {
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    .run(key, value == null ? '' : String(value));
 }
